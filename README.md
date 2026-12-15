@@ -1,6 +1,6 @@
 # Changeforecast
 
-You’re reviewing a change to `src/click/core.py`. **Which three other files does the project’s history suggest inspecting?** Changeforecast ranks files by how likely they are to appear in a commit with `core.py` over the next 30 days. We replay four dates in the public Git history of Click, a Python library for command-line tools, and check each forecast against the commits that followed. [Click repository](https://github.com/pallets/click)
+You’ve edited `src/click/core.py` in Click, a Python library for building command-line tools. Before you commit, **which three other files should you review?** Changeforecast uses the project’s Git history to rank files by how likely they are to change in the same commit as `core.py` over the next 30 days. We tested the recommendations at four points in Click’s history, using only the commits available at each date, then checked which files actually changed together. [Click repository](https://github.com/pallets/click)
 
 Our entry for the Prior Labs challenge asks two questions about how TabPFN-Rel summarizes linked records. In **Apply it**, can the model tell which files changed together? In **Improve it**, can it tell which event happened first? We study the first question with real commits and the second with a controlled inventory audit. [Day 15 challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Upstream contribution](https://github.com/PriorLabs/tabpfn-rel/pull/26)
 
