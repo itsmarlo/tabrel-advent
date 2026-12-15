@@ -1,37 +1,69 @@
 # Changeforecast
 
-**Apply it — Which file should I review next?** Given a Click source or test file, recommend three other files likely to share a commit with it in the next 30 days. Across 4,820 pair forecasts, linking pairs to their shared commits raised mean average precision from 0.121 to 0.150. The GBDT scored 0.131 and the strongest baseline, historical co-edit count, scored 0.175. [File-pair results and replay](FILE_PAIRS.md)
+You’re reviewing `src/click/core.py`. If you have time to open three other files, which ones would you choose? Changeforecast uses the Git history of [Click](https://github.com/pallets/click), a Python library for building command-line tools, to recommend files likely to change in the **same commit** over the next 30 days.
 
-**Improve it — Which distinctions survive aggregation?** The sequence experiments below test edit intervals and ordered inventory movements. [Controlled test](#a-controlled-test-of-what-gets-lost) · [Upstream pull request](https://github.com/PriorLabs/tabpfn-rel/pull/26)
+This is our entry for the Prior Labs TabPFN-Rel challenge. For **Apply it**, we replay that review decision on four historical dates. For **Improve it**, we test what the model loses when it summarizes a sequence of events, and contribute a helper that preserves edit intervals and running totals. [Challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Upstream contribution](https://github.com/PriorLabs/tabpfn-rel/pull/26)
 
-## File activity forecast
+## Apply it — replay a review
 
+On **June 29, 2026**, the model recommended these partners for `src/click/core.py`. The ranking used only information available on that date.
 
-Which Python files in Click will change in the next 30 days? A maintainer planning a review might start with files that are about to see more work. This experiment replays four dates in Click’s history and gives each model the same list of eligible files to rank.
+| Rank | Recommended file | Shared a commit with core.py in the next 30 days? |
+| ---: | --- | --- |
+| 1 | `src/click/decorators.py` | Yes |
+| 2 | `src/click/types.py` | Yes |
+| 3 | `src/click/shell_completion.py` | Yes |
 
-[Inspect every forecast](results/predictions.csv) · [See the task SQL](data/stock.yaml)
+Try the example from the repository root with Python and pandas installed. It reads the saved scores, so you can explore the results before downloading model weights.
 
-**Result.** Across 194 held-out file forecasts, adding edit gaps moved mean average precision from 0.619 to 0.625. Ranking by recent touch count scored 0.567 and the hand-built GBDT scored 0.546. Which approach worked best depended on the month.
+```sh
+python pair_review.py src/click/core.py --date 2026-06-29
+```
 
-## Why a relational model?
+### Why a relational model?
 
-A commit can touch several files. One file can appear in many commits. An edit to a file in a 30-path refactor has a different context from an isolated edit. A flat file inventory loses that distinction. Duplicating commit rows to join everything by hand also makes it easy to count the same commit several times.
+Imagine two files that each changed ten times last year. They might have changed together in all ten commits, or in twenty separate commits. A spreadsheet with one edit count per file would look identical in both cases. The commit memberships tell the reviewer something those counts leave out.
 
-| Table | Rows | What one row records |
-| --- | ---: | --- |
-| Files | 80 | A source or test path, its role and its first observed touch |
-| Commits | 204 | A first-parent commit, its UTC commit time and how many paths it changed across the whole repository |
-| Touches | 716 | A file–commit pair with the number of lines added and deleted |
+| Table | What a row represents | What it tells the model |
+| --- | --- | --- |
+| `files` | One of 80 Python source or test paths | When the path first appeared in our history and its role |
+| `commits` | One of 204 commits touching those paths | When it happened and how many repository paths changed |
+| `touches` | One of 716 links between a file and a commit | Which file changed in which commit, with lines added and deleted |
+| `pairs` | Two distinct files we could recommend together | The entity the model scores |
+| `shared_edits` | One past commit touching both files in a pair | Direct evidence that the two paths previously changed together |
 
-The dataset contains numeric Git diff statistics for Python paths under `src/click/` and `tests/` from January 2022 through the pinned revision. For a merge we take the diff against the first parent. A path is eligible if it appeared in the preceding 365 days. Its label is 1 if it appears in the next 30 days. Moves are recorded as deletion and addition, so a recently deleted path can stay on the candidate list until it ages out. Paths created after the cutoff cannot enter that forecast. [Click source snapshot](https://github.com/pallets/click/tree/656c391b60c93f2cb052967f7e9c66a8d678900d) · [Data attribution](data/CLICK-LICENSE.txt)
+TabPFN-Rel follows links between tables, summarizes the related rows into features, and passes those features to TabPFN to score each pair. The **stock** experiment uses the first four tables. The **shared-history** experiment adds the fifth, derived from the same Git records. In a controlled four-file example, rearranging commit membership left all 13 stock features for the target pair identical. With shared edits represented directly, 10 features changed. [Controlled comparison](results/pair_probe.csv)
 
-## Improve it — timestamped lists of records
+We use first-parent Git history from January 2022 through a pinned Click revision. Eligible paths are Python files under `src/click/` or `tests/` touched during the previous 365 days. Every pair of eligible files is scored, including pairs with no previous shared commit. Renames count as deletion and addition, so an old path can remain eligible until it ages out. [Source snapshot](https://github.com/pallets/click/tree/656c391b60c93f2cb052967f7e9c66a8d678900d) · [Data attribution](data/CLICK-LICENSE.txt)
 
-On May 16, 2026, two commits touched `src/click/core.py` about six minutes apart. On July 10, its previous edit was about nine days earlier. Both observations add one to a touch count. The time between edits distinguishes a burst from a return to a file.
+### How well did the shortlist work?
 
-A JSON export can put a file’s entire edit history in one cell. With that layout the database schema has no child rows to join to commits, and a single timestamp on the parent cannot tell the harness which edits were available on a forecast date. We built a reusable input adapter for lists of timestamped records. Each child inherits the parent key, retains its own timestamp and commit link, and gains the elapsed time since the preceding event for that parent. The harness can then filter individual events at the cutoff and aggregate their numeric fields.
+Across four dates, **129 of 4,820 pair forecasts** resulted in a shared commit. We evaluated two questions. **Average precision (AP)** rewards a model for placing actual co-edits near the top of the overall pair ranking. **Hit@3** asks whether a file’s three suggestions included at least one actual partner, among files that had a partner in that window. Both columns give each date equal weight.
 
-The included JSONL is a nested **re-encoding of the same Git history**. Each of its 80 records contains a file path and an edit list. The code below converts those lists into all 716 linked events. Each dictionary needs a globally unique event ID and a timestamp. The adapter accepts selected scalar payload fields, sorts by time, breaks ties by ID, and leaves the first gap missing. An empty list produces zero child rows. [Nested data](data/file_edits.jsonl) · [Reusable adapter](event_lists.py)
+| Method | Mean AP | Mean Hit@3 |
+| --- | ---: | ---: |
+| Count earlier shared commits | **0.175** | **81.8%** |
+| TabPFN-Rel with shared edits | 0.150 | 76.4% |
+| Multiply the two files’ individual edit counts | 0.142 | 80.5% |
+| Gradient-boosted decision trees (GBDT) with hand-built features | 0.131 | 60.3% |
+| Stock TabPFN-Rel | 0.121 | 51.9% |
+
+Adding shared edits improved both measures over stock TabPFN-Rel. The strongest baseline was also the simplest: count earlier shared commits. Of the 129 positive pair forecasts, 81 had shared a commit in the preceding year. Large commits also influence this benchmark. In September, one commit touched four eligible Python files and accounted for all six positive pairs. These outcomes measure co-editing in one library; reviewer time savings remain unmeasured. [Results by date, commit size and baseline](FILE_PAIRS.md) · [Every pair prediction](results/pair_predictions.csv)
+
+## Improve it — make the order of events visible
+
+Consider two warehouse batches starting with zero units. Their timestamps, quantities and final balances are identical. The next audit flags any batch whose balance fell below zero.
+
+| Batch | First movement | Second movement | Lowest balance | Audit |
+| --- | --- | --- | ---: | --- |
+| A | Receive 5 | Ship 5 | 0 | Clear |
+| B | Ship 5 | Receive 5 | −5 | Flagged |
+
+We built a controlled test with **32 matched pairs** like these. Stock TabPFN-Rel gave the two members of every pair identical input features apart from the batch ID. Adding time gaps alone still left every pair indistinguishable because the spacing was the same. Adding the running balance separated all 32 pairs. Held-out AUROC, which measures how well the scores rank flagged batches above clear ones, moved from **0.500** (chance) to **1.000** (perfect ranking). A rule that checks the minimum balance also solves this constructed task exactly. The experiment identifies a specific loss of information in the tested depth-2 recipe. [Diagnostic code](order_probe.py) · [Paired predictions](results/order_probe.csv)
+
+### How the helper works on real records
+
+A JSON export may put a file’s entire edit history into one list. The `event_table` helper turns each dictionary into one timestamped child row, keeps the parent file and commit keys, and adds `gap_days` since the previous edit of that file. For signed quantities such as inventory movements, passing `running_total_of="units"` also records the balance after each event. Each value uses only the history through that event.
 
 ```python
 import json
@@ -42,71 +74,35 @@ from event_lists import event_table
 
 lines = Path("data/file_edits.jsonl").read_text().splitlines()
 files = pd.DataFrame(json.loads(line) for line in lines)
-touches = event_table(files, entity="file_id", records="edits",
-                      event_id="touch_id", timestamp="at",
-                      fields=["commit_id", "added", "deleted"])
+touches = event_table(
+    files, entity="file_id", records="edits", event_id="touch_id",
+    timestamp="at", fields=["commit_id", "added", "deleted"],
+)
 ```
 
-**What the comparison measures.** Both arms give TabPFN-Rel the same linked events, local v3 recipe and fixed seed. The sequence arm adds only `gap_days`. The nesting itself is lossless, so the AP difference below measures the effect of exposing edit intervals. We verified that the JSONL adapter reproduces every row, value and dtype used in the measured sequence arm. The adapter runs during data preparation and works with the released harness. [Rebuild the tables](prepare.py) · [Verify the conversion and forecasts](verify.py)
+The example reconstructs all 716 Click edit rows from 80 nested lists. The first edit for each file has an unknown gap. Each event needs a globally unique ID and timestamp; IDs break ties between simultaneous events. [Nested data](data/file_edits.jsonl) · [Local helper](event_lists.py) · [Prior Labs PR #26](https://github.com/PriorLabs/tabpfn-rel/pull/26)
 
-The experiment uses the published `tabpfn-rel[local]==0.0.7` package. Prior Labs maintains the upstream repository, and the project author has a fork. [Prior Labs upstream](https://github.com/PriorLabs/tabpfn-rel) · [Project author’s fork](https://github.com/itsmarlo/tabpfn-rel)
+### Does timing help on Click?
 
-## A controlled test of what gets lost
+We also asked a separate question about **individual files**: will this file change at all in the next 30 days? This comparison holds the linked events and model settings fixed and adds just the elapsed time between edits. Across **194 file forecasts**, mean AP was **0.625 with edit gaps**, **0.619 for stock TabPFN-Rel**, **0.567 for recent edit count**, and **0.546 for the GBDT**. The gaps helped on three of four dates. The GBDT won in August, ranking six changing files in its first six positions. In July, the recent edit count won. The four dates offer limited evidence about other repositories. [Per-date metrics](results/metrics.csv) · [File predictions](results/predictions.csv) · [Task SQL](data/stock.yaml)
 
-Two warehouse batches start at zero. One receives five units before shipping five. The other ships five before receiving five. Both finish at zero, with the same four movements at the same timestamps: `[0, +5, −5, 0]` and `[0, −5, +5, 0]`. Only the second batch goes below zero. Can the model anticipate which batch the next inventory audit flags?
+## Reproduce the experiments
 
-We generated matched pairs with varying lot sizes, randomized which batch ID gets which sequence, and held out a later cohort of **32 pairs (64 batches)**. All movements finish before the forecast. Each batch’s audit is recorded 12 hours afterward. We fit the same local TabPFN-Rel recipe three times and inspected the actual feature columns passed to the predictor. For the pair comparison we excluded only the batch ID. The model itself received its usual inputs.
-
-| Inputs | Pairs with identical non-ID features | Held-out AUROC |
-| --- | ---: | ---: |
-| Stock movements and timestamps | 32 / 32 | 0.500 |
-| Add elapsed time between events | 32 / 32 | 0.500 |
-| Add elapsed time and running units | 0 / 32 | 1.000 |
-
-The stock representation discarded **which signed movement came first** in every held-out pair. Elapsed time alone cannot distinguish the paths because the events have identical spacing. Passing `running_total_of="units"` to the adapter stores the cumulative units after each movement. An ordinary minimum over that column now captures an overdraft. Every value is calculated from movements observed through that event.
-
-This is a deterministic synthetic diagnostic. A hand-written rule checking whether the minimum balance falls below zero also solves it exactly. The result isolates a representation gap in the tested depth-2 `local-2026-08-15` recipe. Its 1.000 AUROC applies to this constructed task; the separate Click experiment measures performance on real data.
-
-Run `.venv/bin/python order_probe.py` to regenerate the tables, fit all three variants and export the per-batch scores. [Experiment](order_probe.py) · [Paired predictions and feature checks](results/order_probe.csv)
-
-## Click evaluation
-
-We refit at four dates spaced 30 days apart. Each run uses RelBench’s chronological train and validation rows for fitting, with completed label windows and zero tuning trials. TabPFN-Rel builds features as of each prediction time. The baseline uses the same training rows, candidate files and outcome horizon.
-
-- **Touch count** ranks files by edits in the preceding 90 days. The saved score is a monotonic transform for ranking.
-- **Hand-built GBDT** uses scikit-learn histogram gradient boosting with 100 iterations and at most 15 leaves per tree. Inputs include file role, recency, age, lifetime touch count, median edit gap, average commit breadth and touch counts and line churn over 7, 30, 90 and 365 days.
-- **Stock and sequence TabPFN-Rel** use the dated `local-2026-08-15` recipe with default depth 2. File paths and commit hashes serve as keys. The SQL computes labels separately from the input features.
-
-Average precision rewards ranking the files that actually change near the top. Each date gets equal weight, even though eligibility and the fraction of files that change vary. The metrics CSV also includes the Brier score for each probabilistic model.
-
-## Results by forecast date
-
-| Forecast date (2026) | Changed / eligible | 90-day count | GBDT | Stock TabPFN-Rel | With edit gaps |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| June 29 | 21 / 33 | 0.860 | 0.888 | 0.883 | **0.891** |
-| July 29 | 7 / 49 | **0.511** | 0.444 | 0.426 | 0.451 |
-| August 28 | 15 / 50 | 0.414 | **0.659** | 0.528 | 0.513 |
-| September 27 | 4 / 62 | 0.483 | 0.193 | 0.638 | **0.644** |
-| **Mean AP** | | **0.567** | **0.546** | **0.619** | **0.625** |
-
-On September 27, only four eligible files went on to change. The sequence model put two of them first and second, `src/click/core.py` and `tests/test_options.py`. That sparse window accounts for much of its overall lead over the GBDT. Removing September puts the GBDT ahead of the sequence model on mean AP across the other three dates.
-
-August shows the opposite failure mode. The GBDT placed six changing files in its first six positions. It ranked `tests/test_basic.py` sixth while the sequence model put it seventeenth. In July, a maintainer would have done best with just the recent edit count. [Per-file predictions](results/predictions.csv)
-
-The gap feature helped on three dates and hurt in August. Mean Brier scores were 0.1507 with gaps, 0.1510 for stock and 0.2107 for the GBDT (lower is better). The adapter’s average gain over stock is small. One library, four dates and many repeated file paths give little evidence about how it would perform elsewhere. The outcome measures repository activity. Whether prioritizing these files actually saves maintainer time remains an open question. [Full metrics](results/metrics.csv)
-
-## Reproduce
-
-The compact Parquet tables are included. From the project root, with Python 3.12 and uv installed, run the following. Local inference needs the TabPFN v3 classifier checkpoint. On a fresh machine, follow the package’s model-access flow on first use. The reported run used a cached checkpoint on CPU.
+The input tables and held-out predictions are included. For a full rerun, use Python 3.12 and uv. Local inference needs access to the TabPFN v3 classifier checkpoint; the reported runs used a cached checkpoint on CPU. The experiments use published `tabpfn-rel[local]==0.0.7` with the dated `local-2026-08-15` recipe and the helper in this repository. [Pinned dependencies](requirements.txt)
 
 ```sh
 uv venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python experiment.py
-.venv/bin/python verify.py
 ```
 
-To reconstruct the tables from the original history, run these two commands before the experiment. The extractor reads the pinned commit directly.
+| To do this | Run from the repository root |
+| --- | --- |
+| Fit the file-pair models and baselines | `.venv/bin/python pair_experiment.py` |
+| Verify the pair forecasts and metrics against Git records | `.venv/bin/python verify_pairs.py` |
+| Run the inventory order diagnostic | `.venv/bin/python order_probe.py` |
+| Fit and verify the individual-file experiment | `.venv/bin/python experiment.py` then `.venv/bin/python verify.py` |
+
+To rebuild the included dataset from Git, clone Click and pass the checkout to the extractor. The script reads the pinned commit directly.
 
 ```sh
 git clone https://github.com/pallets/click.git /tmp/click-history
