@@ -1,24 +1,17 @@
 # Changeforecast
 
-[Watch the 40-second walkthrough](challenge_demo.mp4) — silent, with on-screen explanations of the data, recommendations and event-order experiment.
+**Which three files should a reviewer inspect alongside `src/click/core.py`?** Changeforecast uses the Git history of Click, a Python library for command-line tools, to rank files likely to appear together in a commit within the next 30 days. [Click repository](https://github.com/pallets/click)
 
-Changeforecast uses the Git history of Click, a Python library for building command-line tools, to answer a code review question. **Given one file, which three others are most likely to change alongside it?** We count two files as changing together when they appear in the same commit within 30 days of a forecast. [Click repository](https://github.com/pallets/click)
+## Findings
 
-The project addresses two tracks of the Prior Labs TabPFN-Rel challenge. In **Apply it**, we evaluate file recommendations at four historical forecast dates. In **Improve it**, we examine how summarizing records can hide the order of events and test a helper that preserves the time between events and the running total after each one. [Challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Upstream contribution](https://github.com/PriorLabs/tabpfn-rel/pull/26)
-
-## What this repository tests
-
-The experiments ask three related questions. Each has a different prediction target, so their scores should be read separately.
-
-| Experiment | Question | Main finding |
+| Challenge track | What we tested | What we found |
 | --- | --- | --- |
-| File-pair recommendations | Which other files will share a commit with this file in the next 30 days? | Adding shared-commit history improves TabPFN-Rel, but counting past shared commits performs best overall. |
-| Individual-file activity | Will this file change in the next 30 days? | Adding time between edits gives a small improvement over stock TabPFN-Rel. |
-| Inventory order diagnostic | Did a sequence of movements ever take a balance below zero? | A running balance preserves an order-dependent signal that the tested aggregate features lose. |
+| **Apply it** | Can TabPFN-Rel recommend a review shortlist from the relationships between files and commits? | Adding a table of shared commits raised mean top-three hit rate from **51.9% to 76.4%**. Counting previous shared commits scored **81.8%**, the strongest result. |
+| **Improve it** | Can the model distinguish event sequences with identical totals but different outcomes? | In a controlled inventory audit, elapsed time alone left all **32 matched pairs** indistinguishable. Adding a running balance distinguished every pair. |
 
-**Start with the saved review example below.** You can inspect the recommendations and CSV results without downloading a model. Reproducing model training requires the environment and checkpoint described in [Reproduce the experiments](#reproduce-the-experiments).
+Start with the June 29 replay below to inspect a real shortlist using the saved predictions. The [file-pair report](FILE_PAIRS.md) gives the per-date results and explains the effect of large commits. The event-list helper is also available for review in [Prior Labs PR #26](https://github.com/PriorLabs/tabpfn-rel/pull/26).
 
-[Recommendations](#apply-it--recommending-related-files) · [Event order](#improve-it--preserving-event-order) · [Data files](#where-the-data-and-results-live) · [Run the experiments](#reproduce-the-experiments)
+[Day 15 challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Data and results](#where-the-data-and-results-live) · [Reproduction instructions](#reproduce-the-experiments)
 
 ## Apply it — recommending related files
 
@@ -36,7 +29,7 @@ To reproduce this shortlist, run the following command from the repository root 
 python pair_review.py src/click/core.py --date 2026-06-29
 ```
 
-The output includes `partner` (the suggested file), `shared` (the shared-history model’s score), and `later_coedit` (the outcome observed afterward). The last column lets you check this historical replay; it would be unknown when making a new forecast. The score ranks candidate partners and does not measure review effort or defect risk.
+Read each output row from left to right. `partner` is the recommended path, `shared` is the score used to rank it, and `later_coedit` tells you whether the files subsequently changed together. Only the retrospective replay includes that outcome.
 
 ### How a forecast is built
 
@@ -50,7 +43,7 @@ For example, a commit touching both `core.py` and `types.py` within 30 days afte
 
 ### Why a relational model?
 
-Two files can each have ten edits whether they changed together in ten commits or separately in twenty. Individual edit counts give the reviewer the same evidence in both cases. Linking each edit to a commit reveals how often the files changed together.
+Suppose two files each changed ten times. They may have changed together in ten commits or independently in twenty. Both histories give each file an edit count of ten. The file–commit links reveal which history the reviewer is looking at.
 
 | Table | What a row represents | What it tells the model |
 | --- | --- | --- |
@@ -180,10 +173,4 @@ To rebuild the included dataset from Git, clone Click and pass the checkout to t
 ```sh
 git clone https://github.com/pallets/click.git /tmp/click-history
 .venv/bin/python prepare.py /tmp/click-history
-```
-
-To regenerate the silent, 40-second submission video from the saved tables and results:
-
-```sh
-.venv/bin/python render_challenge_video.py
 ```
