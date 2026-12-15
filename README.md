@@ -2,7 +2,7 @@
 
 `git status` says one file changed. `git log` knows how this story usually ends.🥹
 
-Yup I’ve been there. I’ve done that 🙈. The diff looks good, I’m ready to commit, and then comes the review question: “Did you check the decorator that goes with it?”
+Yup I’ve been there... I’ve done that 🙈. The diff looks good, I’m ready to commit, and then comes the review question: “Did you check the decorator that goes with it?”
 
 Changeforecast uses **TabPFN-Rel** to turn that question into a three-file shortlist. For a file such as `src/click/core.py`, we pair it with each candidate and link the pair to earlier commits that changed both files. TabPFN-Rel summarizes those records and ranks the candidates by how likely they are to share a commit with `core.py` in the next 30 days. We tested the recommendations at four dates in Click’s history. [Click repository](https://github.com/pallets/click)
 
