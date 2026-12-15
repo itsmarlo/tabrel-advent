@@ -1,16 +1,12 @@
 # Changeforecast
 
-“It’s just a one-file change.” Famous last words before someone asks, “Did you update the other one?”
+“It’s just a one-file change,” you say. Somewhere, `decorators.py` clears its throat.
 
-You know the situation: the diff looks good, you’re ready to commit, and then you remember that this codebase has opinions about which files travel together. A decorator, a related type, a test tucked away somewhere. **Which one are you forgetting?**
+You’ve edited `src/click/core.py`. **If you had time to review three other files, which would you open?** Changeforecast uses Click’s Git history to suggest files likely to appear in the same commit as yours. We replayed four dates, made recommendations using only the history available that day, and checked which files actually changed together over the next 30 days. [Click repository](https://github.com/pallets/click)
 
-Changeforecast gives you a place to start looking. Given a file such as `src/click/core.py`, it uses past commits to suggest three other files worth reviewing alongside it.
+Giving TabPFN-Rel direct access to past shared commits raised its top-three hit rate from **51.9% to 76.4%** among files that later had a co-edit. Counting past shared commits scored **81.8%**. That comparison led us to ask what survives when a model summarizes linked records. A second experiment tests whether it can distinguish receiving inventory before shipping it from doing those things in reverse order.
 
-Click’s commit history gives us a starting point. Files that changed together before may need to change together again. Changeforecast uses that history to recommend three files to review alongside a given file. We tested the idea by going back to four dates in [Click](https://github.com/pallets/click), the Python library for command-line tools, making predictions from the history available then, and checking the following 30 days.
-
-Adding shared-commit relationships helped TabPFN-Rel make better recommendations. But counting earlier shared commits did even better. That result led to a second question: when the model summarizes a history, which details does it keep? We explored event order with a small inventory experiment where receiving before shipping has a different outcome from shipping before receiving.
-
-The sections below walk through the recommendations, the results, and how the tables and event helper work. This project was built for the [Prior Labs Day 15 challenge](https://platform.priorlabs.ai/advent/day/15), using [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel). The helper is also available for review in [PR #26](https://github.com/PriorLabs/tabpfn-rel/pull/26).
+[Prior Labs Day 15 challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Event-list helper PR](https://github.com/PriorLabs/tabpfn-rel/pull/26)
 
 ## Following the commit history
 
