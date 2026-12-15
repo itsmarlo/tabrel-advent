@@ -1,12 +1,16 @@
 # Changeforecast
 
-You’ve edited `src/click/core.py` in Click, a Python library for building command-line tools. Before you commit, **which three other files should you review?** Changeforecast uses the project’s Git history to rank files by how likely they are to change in the same commit as `core.py` over the next 30 days. We tested the recommendations at four points in Click’s history, using only the commits available at each date, then checked which files actually changed together. [Click repository](https://github.com/pallets/click)
+You’ve changed `src/click/core.py`. Before committing, you want to check whether something else needs attention: a decorator that depends on the new behavior, a related type, or a test you haven’t opened yet. **Where should you look next?**
 
-Our entry for the Prior Labs challenge asks two questions about how TabPFN-Rel summarizes linked records. In **Apply it**, can the model tell which files changed together? In **Improve it**, can it tell which event happened first? We study the first question with real commits and the second with a controlled inventory audit. [Day 15 challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Upstream contribution](https://github.com/PriorLabs/tabpfn-rel/pull/26)
+Click’s commit history gives us a starting point. Files that changed together before may need to change together again. Changeforecast uses that history to recommend three files to review alongside a given file. We tested the idea by going back to four dates in [Click](https://github.com/pallets/click), the Python library for command-line tools, making predictions from the history available then, and checking the following 30 days.
 
-## Apply it — recommending related files
+Adding shared-commit relationships helped TabPFN-Rel make better recommendations. But counting earlier shared commits did even better. That result led to a second question: when the model summarizes a history, which details does it keep? We explored event order with a small inventory experiment where receiving before shipping has a different outcome from shipping before receiving.
 
-Set the clock back to **June 29, 2026**. The model can see the history available that day, but no later edits. For `src/click/core.py`, it recommends the following files. Each suggestion appeared in at least one commit with `core.py` during the following 30 days.
+The sections below walk through the recommendations, the results, and how the tables and event helper work. This project was built for the [Prior Labs Day 15 challenge](https://platform.priorlabs.ai/advent/day/15), using [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel). The helper is also available for review in [PR #26](https://github.com/PriorLabs/tabpfn-rel/pull/26).
+
+## Following the commit history
+
+On **June 29, 2026**, using only the history available that day, the model would have suggested these three files for `src/click/core.py`. All three later appeared in a commit with `core.py` within the next 30 days.
 
 | Rank | Recommended file | Co-edited with `core.py` within 30 days? |
 | ---: | --- | --- |
@@ -14,7 +18,7 @@ Set the clock back to **June 29, 2026**. The model can see the history available
 | 2 | `src/click/types.py` | Yes |
 | 3 | `src/click/shell_completion.py` | Yes |
 
-### Recommendation quality
+### How well did it work?
 
 Across four forecast dates, we made **4,820 file-pair forecasts**. In 129 cases, the two files shared a commit in the following 30 days. We report two measures, giving each date equal weight.
 
@@ -41,7 +45,7 @@ To reproduce this shortlist, run the following command from the repository root 
 python pair_review.py src/click/core.py --date 2026-06-29
 ```
 
-Read each output row from left to right. `partner` is the recommended path, `shared` is the score used to rank it, and `later_coedit` tells you whether the files subsequently changed together. Only the retrospective replay includes that outcome.
+The output shows the suggested path (`partner`), its ranking score (`shared`), and whether the two files later changed together (`later_coedit`). That last column is there to check the historical prediction; it would be unknown when making a new forecast.
 
 ### From Git history to linked tables
 
@@ -69,9 +73,9 @@ At each forecast date, the learned models used the same training examples from 1
 
 Both TabPFN-Rel variants used the same local configuration (depth 2, seed 0). The additional shared-edit table records how many paths each commit changed, so the model can distinguish a two-file edit from a broad refactor. The full report documents the sampling procedure, the features used by the gradient-boosted trees, and how performance varied with commit size. [Detailed protocol](FILE_PAIRS.md#protocol) · [Independent SQL checks](verify_pairs.py)
 
-## Improve it — preserving event order
+## When the order changes the outcome
 
-A commit records which files changed together. An event sequence also records which movement came first. We designed a synthetic audit in which changing the order changes the outcome.
+Shared commits tell us which files belong together. We also wanted to understand what happens when the sequence of events matters. To test that on its own, we built a small inventory example where reversing two movements changes the audit result.
 
 Two warehouse batches each start with zero units, receive five units and ship five units. The movements occur at the same two timestamps in opposite order. Both batches finish at zero. An audit flags any batch whose balance fell below zero along the way.
 
@@ -80,7 +84,7 @@ Two warehouse batches each start with zero units, receive five units and ship fi
 | A | Receive 5 | Ship 5 | 0 | Clear |
 | B | Ship 5 | Receive 5 | −5 | Flagged |
 
-We tested **32 matched pairs** of batches. For each pair, the stock model received identical features apart from the batch ID. Adding elapsed time between movements preserved the ambiguity because the timestamps already matched. Recording the balance after each movement distinguished all 32 pairs.
+We tested **32 matched pairs** of batches. For each pair, the stock model received identical features apart from the batch ID. Adding the time between movements did not help because both sequences had the same spacing. Recording the balance after each movement distinguished all 32 pairs.
 
 We measured how often the model ranked a flagged batch above a clear one using the area under the receiver operating characteristic curve (AUROC). The score rose from **0.500** (chance) to **1.000** (perfect ranking). A rule that checks the lowest balance also solves this synthetic task exactly. The experiment shows where the tested depth-2 configuration loses information about event order. [Experiment](order_probe.py) · [Paired predictions](results/order_probe.csv)
 
@@ -105,7 +109,7 @@ touches = event_table(
 
 This example reconstructs 716 edit rows from 80 file histories. Each event needs a timestamp and a globally unique ID. The helper sorts by timestamp and uses the ID to break ties. The gap for a file’s first observed edit is missing because the data contains no earlier edit for comparison. [Nested data](data/file_edits.jsonl) · [Helper implementation](event_lists.py) · [Prior Labs PR #26](https://github.com/PriorLabs/tabpfn-rel/pull/26)
 
-### File activity in Click
+### Back to Click: does edit timing help?
 
 To test edit timing on real data, we forecast whether **an individual file** would change in the next 30 days. Both TabPFN-Rel variants used the same events and model settings. The only additional input was the time between consecutive edits.
 
