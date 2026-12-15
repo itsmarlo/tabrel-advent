@@ -1,0 +1,17 @@
+database: stock_db.yaml
+entity_table: files
+entity_col: file_id
+time_col: anchor
+target_col: y
+task_type: binary_classification
+timedelta: 30 days
+val_timestamp: '2026-04-30'
+test_timestamp: '2026-06-29'
+query: |
+  SELECT t.timestamp AS anchor, e.file_id,
+  MAX(CASE WHEN e.at > t.timestamp THEN 1 ELSE 0 END) AS y
+  FROM timestamp_df t JOIN touches e
+  ON e.at > t.timestamp - INTERVAL '365 days'
+  AND e.at <= t.timestamp + INTERVAL '30 days'
+  GROUP BY t.timestamp, e.file_id
+  HAVING MIN(e.at) <= t.timestamp

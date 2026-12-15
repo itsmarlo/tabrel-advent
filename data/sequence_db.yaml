@@ -1,0 +1,12 @@
+commits:
+  pkey: commit_id
+  time_col: at
+files:
+  pkey: file_id
+  time_col: first_seen
+ordered_touches:
+  fkeys:
+    commit_id: commits
+    file_id: files
+  pkey: touch_id
+  time_col: at
