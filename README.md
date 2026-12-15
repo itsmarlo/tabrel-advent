@@ -2,7 +2,7 @@
 
 Which Python files in Click will change in the next 30 days? A maintainer planning a review might start with files that are about to see more work. This experiment replays four dates in Click’s history and gives each model the same list of eligible files to rank.
 
-[Watch the 48-second captioned walkthrough](demo.mp4) · [Inspect every forecast](results/predictions.csv) · [See the task SQL](data/stock.yaml)
+[Inspect every forecast](results/predictions.csv) · [See the task SQL](data/stock.yaml)
 
 **Result.** Across 194 held-out file forecasts, adding edit gaps moved mean average precision from 0.619 to 0.625. Ranking by recent touch count scored 0.567 and the hand-built GBDT scored 0.546. Which approach worked best depended on the month.
 
@@ -97,7 +97,6 @@ uv venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python experiment.py
 .venv/bin/python verify.py
-.venv/bin/python render_demo.py
 ```
 
 To reconstruct the tables from the original history, run these two commands before the experiment. The extractor reads the pinned commit directly.
