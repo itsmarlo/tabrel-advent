@@ -1,8 +1,10 @@
 # Changeforecast
 
-“It’s just a one-file change,” you say. Somewhere, `decorators.py` clears its throat.
+`git status` says one file changed. `git log` knows how this story usually ends.
 
-You’ve edited `src/click/core.py`. **If you had time to review three other files, which would you open?** Changeforecast uses Click’s Git history to suggest files likely to appear in the same commit as yours. We replayed four dates, made recommendations using only the history available that day, and checked which files actually changed together over the next 30 days. [Click repository](https://github.com/pallets/click)
+We’ve all been there and done that. You make a small change, check the diff, and then a reviewer asks, “Did you look at the decorator that goes with it?” If you’re new to the codebase, even knowing which file to open takes experience.
+
+Changeforecast uses **TabPFN-Rel** to turn that question into a three-file shortlist. For a file such as `src/click/core.py`, we pair it with each candidate and link the pair to earlier commits that changed both files. TabPFN-Rel summarizes those records and ranks the candidates by how likely they are to share a commit with `core.py` in the next 30 days. We tested the recommendations at four dates in Click’s history. [Click repository](https://github.com/pallets/click)
 
 Giving TabPFN-Rel direct access to past shared commits raised its top-three hit rate from **51.9% to 76.4%** among files that later had a co-edit. Counting past shared commits scored **81.8%**. That comparison led us to ask what survives when a model summarizes linked records. A second experiment tests whether it can distinguish receiving inventory before shipping it from doing those things in reverse order.
 
