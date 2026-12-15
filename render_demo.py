@@ -76,7 +76,13 @@ def panels():
         draw.ellipse((x - 8, 386, x + 8, 402), fill=GOLD)
         label(x - 25, 421 if i % 2 == 0 else 340, stamp.strftime("%b %d"), 23)
     label(64, 525, "Five edits. Two arrive about a day and a half apart.", 29)
-    label(64, 582, "Each row stores days since the previous edit. The first gap stays missing.", 25, MUTED)
+    label(
+        64,
+        582,
+        "Each row stores days since the previous edit. The first gap stays missing.",
+        25,
+        MUTED,
+    )
     yield image, 10
 
     image, draw, label = scene(
@@ -127,8 +133,7 @@ def panels():
     yield image, 12
 
 
-if __name__ == "__main__":
-    path = ROOT / "demo.mp4"
+def write_video(path, scenes):
     cmd = [
         imageio_ffmpeg.get_ffmpeg_exe(),
         "-y",
@@ -153,10 +158,14 @@ if __name__ == "__main__":
         str(path),
     ]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
-        for image, seconds in panels():
+        for image, seconds in scenes:
             frame = np.asarray(image).tobytes()
             for _ in range(2 * seconds):
                 encoder.stdin.write(frame)
         encoder.stdin.close()
         if encoder.wait():
             raise RuntimeError("Video encoding failed")
+
+
+if __name__ == "__main__":
+    write_video(ROOT / "demo.mp4", panels())

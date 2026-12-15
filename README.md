@@ -1,5 +1,12 @@
 # Changeforecast
 
+**Apply it — Which file should I review next?** Given a Click source or test file, recommend three other files likely to share a commit with it in the next 30 days. Across 4,820 pair forecasts, linking pairs to their shared commits raised mean average precision from 0.121 to 0.150. The GBDT scored 0.131 and the strongest baseline, historical co-edit count, scored 0.175. [File-pair results and replay](FILE_PAIRS.md)
+
+**Improve it — Which distinctions survive aggregation?** The sequence experiments below test edit intervals and ordered inventory movements. [Controlled test](#a-controlled-test-of-what-gets-lost) · [Upstream pull request](https://github.com/PriorLabs/tabpfn-rel/pull/26)
+
+## File activity forecast
+
+
 Which Python files in Click will change in the next 30 days? A maintainer planning a review might start with files that are about to see more work. This experiment replays four dates in Click’s history and gives each model the same list of eligible files to rank.
 
 [Inspect every forecast](results/predictions.csv) · [See the task SQL](data/stock.yaml)

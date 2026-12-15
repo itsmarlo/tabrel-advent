@@ -1,0 +1,3 @@
+schema,columns,changed_columns,differences
+stock,13,0,
+shared,25,10,d2__pairs.COUNT(shared_edits) | d2__pairs.MAX(shared_edits.breadth) | d2__pairs.MAX(shared_edits.weight) | d2__pairs.MEAN(shared_edits.breadth) | d2__pairs.MEAN(shared_edits.weight) | d2__pairs.MIN(shared_edits.breadth) | d2__pairs.MIN(shared_edits.weight) | d2_pairs_MAX_shared_edits_at_epochtime_diff | d2_pairs_MEAN_shared_edits_at_epochtime_diff | d2_pairs_MIN_shared_edits_at_epochtime_diff
