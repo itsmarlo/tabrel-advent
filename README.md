@@ -1,27 +1,39 @@
 # Changeforecast
 
-**Which three files should a reviewer inspect alongside `src/click/core.py`?** Changeforecast uses the Git history of Click, a Python library for command-line tools, to rank files likely to appear together in a commit within the next 30 days. [Click repository](https://github.com/pallets/click)
+You’re reviewing a change to `src/click/core.py`. **Which three other files does the project’s history suggest inspecting?** Changeforecast ranks files by how likely they are to appear in a commit with `core.py` over the next 30 days. We replay four dates in the public Git history of Click, a Python library for command-line tools, and check each forecast against the commits that followed. [Click repository](https://github.com/pallets/click)
 
-## Findings
-
-| Challenge track | What we tested | What we found |
-| --- | --- | --- |
-| **Apply it** | Can TabPFN-Rel recommend a review shortlist from the relationships between files and commits? | Adding a table of shared commits raised mean top-three hit rate from **51.9% to 76.4%**. Counting previous shared commits scored **81.8%**, the strongest result. |
-| **Improve it** | Can the model distinguish event sequences with identical totals but different outcomes? | In a controlled inventory audit, elapsed time alone left all **32 matched pairs** indistinguishable. Adding a running balance distinguished every pair. |
-
-Start with the June 29 replay below to inspect a real shortlist using the saved predictions. The [file-pair report](FILE_PAIRS.md) gives the per-date results and explains the effect of large commits. The event-list helper is also available for review in [Prior Labs PR #26](https://github.com/PriorLabs/tabpfn-rel/pull/26).
-
-[Day 15 challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Data and results](#where-the-data-and-results-live) · [Reproduction instructions](#reproduce-the-experiments)
+Our entry for the Prior Labs challenge asks two questions about how TabPFN-Rel summarizes linked records. In **Apply it**, can the model tell which files changed together? In **Improve it**, can it tell which event happened first? We study the first question with real commits and the second with a controlled inventory audit. [Day 15 challenge](https://platform.priorlabs.ai/advent/day/15) · [TabPFN-Rel](https://github.com/PriorLabs/tabpfn-rel) · [Upstream contribution](https://github.com/PriorLabs/tabpfn-rel/pull/26)
 
 ## Apply it — recommending related files
 
-In a replay of **June 29, 2026**, we asked the model to rank related files for `src/click/core.py` using the history available that day. Each of its three recommendations later appeared in a commit with `core.py`.
+Set the clock back to **June 29, 2026**. The model can see the history available that day, but no later edits. For `src/click/core.py`, it recommends the following files. Each suggestion appeared in at least one commit with `core.py` during the following 30 days.
 
 | Rank | Recommended file | Co-edited with `core.py` within 30 days? |
 | ---: | --- | --- |
 | 1 | `src/click/decorators.py` | Yes |
 | 2 | `src/click/types.py` | Yes |
 | 3 | `src/click/shell_completion.py` | Yes |
+
+### Recommendation quality
+
+Across four forecast dates, we made **4,820 file-pair forecasts**. In 129 cases, the two files shared a commit in the following 30 days. We report two measures, giving each date equal weight.
+
+- **Average precision (AP)** measures how well a method ranks all candidate pairs. It rewards placing pairs that later changed together near the top.
+- **Top-three hit rate (Hit@3)** is the fraction of files whose shortlist contains at least one correct suggestion. We calculate it among files that shared a future commit with at least one other eligible file.
+
+| Method | Mean AP | Mean Hit@3 |
+| --- | ---: | ---: |
+| Count earlier shared commits | **0.175** | **81.8%** |
+| TabPFN-Rel with shared edits | 0.150 | 76.4% |
+| Multiply the two files’ individual edit counts | 0.142 | 80.5% |
+| Gradient-boosted decision trees (GBDT) with hand-built features | 0.131 | 60.3% |
+| Stock TabPFN-Rel | 0.121 | 51.9% |
+
+Adding shared edits raised mean Hit@3 from **51.9% to 76.4%**. Counting past shared commits performed best overall at **81.8%**. In 81 of the 129 cases where files changed together, they had also done so in the preceding year.
+
+A single commit can affect several outcomes. In September, one commit touched four eligible Python files and accounted for all six pairs that changed together. These results describe historical co-editing in Click. Measuring time saved during code review would require a study with maintainers. [Results by date, commit size and baseline](FILE_PAIRS.md) · [Pair predictions](results/pair_predictions.csv)
+
+### Replay the example
 
 To reproduce this shortlist, run the following command from the repository root with Python and pandas installed. It reads the saved predictions and requires no model download.
 
@@ -31,15 +43,9 @@ python pair_review.py src/click/core.py --date 2026-06-29
 
 Read each output row from left to right. `partner` is the recommended path, `shared` is the score used to rank it, and `later_coedit` tells you whether the files subsequently changed together. Only the retrospective replay includes that outcome.
 
-### How a forecast is built
+### From Git history to linked tables
 
-1. **Choose a date.** The evaluation uses June 29, July 29, August 28 and September 27, 2026.
-2. **Build the candidate list.** Include Python files edited in the preceding 365 days and form every distinct, unordered pair. A+B and B+A are one example.
-3. **Use the available history.** Build model inputs from commits at or before the forecast date. Fit on earlier examples whose 30-day outcomes are already complete.
-4. **Score and recommend.** Estimate which pairs will share a future commit, then show the three highest-scoring partners for a requested file.
-5. **Check the next 30 days.** A pair receives label `y=1` if at least one commit touches both files. Edits to the two files in separate commits give `y=0`.
-
-For example, a commit touching both `core.py` and `types.py` within 30 days after June 29 makes that pair positive. The later commit supplies the evaluation label; its edits are excluded from the June 29 inputs. [Full evaluation protocol](FILE_PAIRS.md#protocol)
+[prepare.py](prepare.py) extracts the edit statistics from a pinned Click revision. A path becomes a file record, a commit becomes a change event, and each file changed by that commit becomes a row in `touches`. The pair experiment then creates the candidate pairs and their shared-commit links in [pair_experiment.py](pair_experiment.py).
 
 ### Why a relational model?
 
@@ -57,26 +63,15 @@ TabPFN-Rel follows links between tables and summarizes the related records into 
 
 The dataset covers Click’s first-parent Git history from January 2022 through a fixed revision. At each forecast date, a Python file under `src/click/` or `tests/` is eligible if it changed in the previous 365 days. We score every pair of eligible files, including those with no shared history. Git renames count as a deletion and an addition in this dataset, so an old path can remain eligible for up to a year after its last change. [Source snapshot](https://github.com/pallets/click/tree/656c391b60c93f2cb052967f7e9c66a8d678900d) · [Data attribution](data/CLICK-LICENSE.txt)
 
-### Recommendation quality
+### Training and comparison
 
-Across four forecast dates, we scored **4,820 file pairs**. In 129 cases, the two files shared a commit in the following 30 days. We report two measures, giving each date equal weight.
+At each forecast date, the learned models used the same training examples from 12 earlier 30-day windows. Every training outcome was known by the forecast date. We then scored every eligible pair, including pairs that had never shared a commit. A pair counted as a hit only if a later commit touched both files.
 
-- **Average precision (AP)** measures how well a method ranks all candidate pairs. It rewards placing pairs that later changed together near the top.
-- **Hit@3** measures the usefulness of the three-file shortlist. Among files that later changed with at least one other eligible file, it is the fraction whose shortlist contained a correct suggestion.
-
-| Method | Mean AP | Mean Hit@3 |
-| --- | ---: | ---: |
-| Count earlier shared commits | **0.175** | **81.8%** |
-| TabPFN-Rel with shared edits | 0.150 | 76.4% |
-| Multiply the two files’ individual edit counts | 0.142 | 80.5% |
-| Gradient-boosted decision trees (GBDT) with hand-built features | 0.131 | 60.3% |
-| Stock TabPFN-Rel | 0.121 | 51.9% |
-
-Adding shared edits raised mean Hit@3 from **51.9% to 76.4%**. Counting past shared commits performed best overall at **81.8%**. In 81 of the 129 cases where files changed together, they had also done so in the preceding year.
-
-A single commit can affect several outcomes. In September, one commit touched four eligible Python files and accounted for all six pairs that changed together. These results describe historical co-editing in Click. Measuring time saved during code review would require a study with maintainers. [Results by date, commit size and baseline](FILE_PAIRS.md) · [Pair predictions](results/pair_predictions.csv)
+Both TabPFN-Rel variants used the same local configuration (depth 2, seed 0). The additional shared-edit table records how many paths each commit changed, so the model can distinguish a two-file edit from a broad refactor. The full report documents the sampling procedure, the features used by the gradient-boosted trees, and how performance varied with commit size. [Detailed protocol](FILE_PAIRS.md#protocol) · [Independent SQL checks](verify_pairs.py)
 
 ## Improve it — preserving event order
+
+A commit records which files changed together. An event sequence also records which movement came first. We designed a synthetic audit in which changing the order changes the outcome.
 
 Two warehouse batches each start with zero units, receive five units and ship five units. The movements occur at the same two timestamps in opposite order. Both batches finish at zero. An audit flags any batch whose balance fell below zero along the way.
 
