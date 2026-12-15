@@ -1,6 +1,10 @@
 # Changeforecast
 
-You’ve changed `src/click/core.py`. Before committing, you want to check whether something else needs attention: a decorator that depends on the new behavior, a related type, or a test you haven’t opened yet. **Where should you look next?**
+“It’s just a one-file change.” Famous last words before someone asks, “Did you update the other one?”
+
+You know the situation: the diff looks good, you’re ready to commit, and then you remember that this codebase has opinions about which files travel together. A decorator, a related type, a test tucked away somewhere. **Which one are you forgetting?**
+
+Changeforecast gives you a place to start looking. Given a file such as `src/click/core.py`, it uses past commits to suggest three other files worth reviewing alongside it.
 
 Click’s commit history gives us a starting point. Files that changed together before may need to change together again. Changeforecast uses that history to recommend three files to review alongside a given file. We tested the idea by going back to four dates in [Click](https://github.com/pallets/click), the Python library for command-line tools, making predictions from the history available then, and checking the following 30 days.
 
