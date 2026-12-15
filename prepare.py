@@ -1,33 +1,33 @@
 """Rebuild the linked tables from Click's pinned first-parent history."""
 
 import argparse
+import json
 import subprocess
 from pathlib import Path
 
 import pandas as pd
 import yaml
 
+from event_lists import event_table
+
 REV = "656c391b60c93f2cb052967f7e9c66a8d678900d"
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 
 
-def add_sequence_features(events, *, entity, timestamp, event_id):
-    """Add elapsed days between adjacent events; use a stable key to order ties."""
-    if (
-        events[event_id].duplicated().any()
-        or events[[entity, timestamp, event_id]].isna().any().any()
-    ):
-        raise ValueError("Events require unique IDs and complete keys and timestamps")
-    ordered = events.sort_values([entity, timestamp, event_id])
-    ordered["gap_days"] = (
-        ordered.groupby(entity)[timestamp].diff().dt.total_seconds() / 86400
+def read_edit_lists(path):
+    parents = pd.DataFrame(json.loads(line) for line in path.read_text().splitlines())
+    expanded = event_table(
+        parents,
+        entity="file_id",
+        records="edits",
+        event_id="touch_id",
+        timestamp="at",
+        fields=["commit_id", "added", "deleted"],
     )
-    return (
-        ordered.set_index(event_id)
-        .loc[events[event_id]]
-        .reset_index()[[*events.columns, "gap_days"]]
-    )
+    return expanded[
+        ["touch_id", "file_id", "commit_id", "at", "added", "deleted", "gap_days"]
+    ]
 
 
 def main(repo):
@@ -74,15 +74,20 @@ def main(repo):
         {True: "test", False: "library"}
     )
     commits = pd.DataFrame(commits, columns=["commit_id", "at", "changed_paths"])
+    nested = DATA / "file_edits.jsonl"
+    with nested.open("w") as stream:
+        for path, group in events.groupby("file_id"):
+            records = group.drop(columns="file_id").sort_values("at").to_dict("records")
+            stream.write(
+                json.dumps({"file_id": path, "edits": records}, default=str) + "\n"
+            )
     for name, table in [
         ("commits", commits),
         ("files", files),
         ("touches", events),
         (
             "ordered_touches",
-            add_sequence_features(
-                events, entity="file_id", timestamp="at", event_id="touch_id"
-            ),
+            read_edit_lists(nested),
         ),
     ]:
         table.to_parquet(DATA / f"{name}.parquet", index=False)

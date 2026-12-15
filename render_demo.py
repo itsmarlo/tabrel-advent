@@ -62,8 +62,8 @@ def panels():
     yield image, 9
 
     image, draw, label = scene(
-        "Give each edit a memory.",
-        "The adapter adds the time since the preceding edit of the same file.",
+        "From an edit list to timed events.",
+        "Each JSON record becomes a child row linked to its file and commit.",
     )
     label(64, 259, "src/click/core.py", 30, GREEN, True)
     times = events.loc[events.file_id.eq("src/click/core.py"), "at"].sort_values()
@@ -76,7 +76,7 @@ def panels():
         draw.ellipse((x - 8, 386, x + 8, 402), fill=GOLD)
         label(x - 25, 421 if i % 2 == 0 else 340, stamp.strftime("%b %d"), 23)
     label(64, 525, "Five edits. Two arrive about a day and a half apart.", 29)
-    label(64, 582, "The first observed edit has an unknown gap.", 25, MUTED)
+    label(64, 582, "Each row stores days since the previous edit. The first gap stays missing.", 25, MUTED)
     yield image, 10
 
     image, draw, label = scene(

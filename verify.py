@@ -4,7 +4,7 @@ import pandas as pd
 from pandas.testing import assert_frame_equal
 from sklearn.metrics import average_precision_score
 
-from prepare import DATA, ROOT, add_sequence_features
+from prepare import DATA, ROOT, read_edit_lists
 
 
 def main():
@@ -24,6 +24,7 @@ def main():
         and raw.commit_id.isin(commits.commit_id).all()
     )
     assert_frame_equal(raw, ordered[raw.columns])
+    assert_frame_equal(ordered, read_edit_lists(DATA / "file_edits.jsonl"))
     assert not predictions.duplicated(["anchor", "file_id"]).any()
     assert len(predictions.anchor.unique()) == 4
     for anchor, scores in predictions.groupby("anchor"):
@@ -36,11 +37,11 @@ def main():
         ]
         assert set(scores.file_id) == set(eligible)
         assert scores.y.eq(scores.file_id.isin(future.file_id).astype(int)).all()
-        rebuilt = add_sequence_features(
-            history, entity="file_id", timestamp="at", event_id="touch_id"
-        )
-        assert_frame_equal(
-            rebuilt, ordered.loc[ordered["at"] <= anchor].reset_index(drop=True)
+        chronological = history.sort_values(["file_id", "at", "touch_id"])
+        gaps = chronological.groupby("file_id")["at"].diff().dt.total_seconds() / 86400
+        expected = gaps.reindex(history.index)
+        pd.testing.assert_series_equal(
+            expected, ordered.loc[history.index, "gap_days"], check_names=False
         )
         for row in metrics.loc[metrics.anchor == anchor].itertuples():
             assert (

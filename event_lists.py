@@ -1,0 +1,66 @@
+"""Convert timestamped lists of scalar records into a linked event table."""
+
+from collections.abc import Mapping
+
+import pandas as pd
+
+
+def event_table(
+    parents, *, entity, records, event_id, timestamp, fields, running_total_of=None
+):
+    """Expand a list per parent. Return one row per event with a causal gap in days.
+
+    IDs must be unique across parents. Timestamps define order; IDs break ties.
+    An optional numeric payload contributes a per-parent running total from zero.
+    Empty lists produce zero events. Missing optional payload fields become null.
+    """
+    columns = [event_id, entity, timestamp, *fields, "gap_days"]
+    if running_total_of is not None:
+        if running_total_of not in fields or "running_total" in columns:
+            raise ValueError(
+                "Choose a payload field and reserve the output name running_total"
+            )
+    if len(set(columns)) != len(columns):
+        raise ValueError("Choose distinct ID, timestamp and payload column names")
+    if parents[entity].isna().any() or parents[entity].duplicated().any():
+        raise ValueError("Each parent requires a unique, non-null key")
+    rows = []
+    for key, items in parents[[entity, records]].itertuples(index=False, name=None):
+        if not isinstance(items, list):
+            raise ValueError(f"{key!r}: expected a list of event records")
+        for idx, item in enumerate(items):
+            if (
+                not isinstance(item, Mapping)
+                or event_id not in item
+                or timestamp not in item
+            ):
+                raise ValueError(
+                    f"{key!r}, item {idx}: expected a record with an ID and timestamp"
+                )
+            payload = {
+                field: item.get(field) for field in [event_id, timestamp, *fields]
+            }
+            if any(not pd.api.types.is_scalar(value) for value in payload.values()):
+                raise ValueError(f"{key!r}, item {idx}: declared fields must be scalar")
+            rows.append({**payload, entity: key})
+    events = pd.DataFrame(rows, columns=columns[:-1])
+    events[timestamp] = pd.to_datetime(
+        events[timestamp], format="mixed", utc=True
+    ).dt.tz_localize(None)
+    if (
+        events[[timestamp, event_id]].isna().any().any()
+        or events[event_id].duplicated().any()
+    ):
+        raise ValueError(
+            "Events require complete timestamps and globally unique, non-null IDs"
+        )
+    ordered = events.sort_values([entity, timestamp, event_id])
+    ordered["gap_days"] = (
+        ordered.groupby(entity)[timestamp].diff().dt.total_seconds() / 86400
+    )
+    if running_total_of is not None:
+        amounts = pd.to_numeric(ordered[running_total_of], errors="raise")
+        if amounts.isna().any():
+            raise ValueError("A running total requires a value for every event")
+        ordered["running_total"] = amounts.groupby(ordered[entity]).cumsum()
+    return ordered.sort_values(event_id).reset_index(drop=True)
